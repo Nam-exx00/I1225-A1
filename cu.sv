@@ -15,14 +15,11 @@
 */
 
 module NTI1225_A1#(
-    parameter init = 0,
-    parameter vendor = 0, // (0 = unk)
-    parameter model = 0, // (0 = unk)
-    parameter std = 0, // (0 = unk)
+    parameter init = 1,
     parameter cnt = 8 // (0 = unk)
 )(
     // Basic
-    input clock, reset,
+    input clock, reset, exec,
 
     // Memory
     output reg req,
@@ -31,21 +28,15 @@ module NTI1225_A1#(
     output reg dob, // (0 = False; 1 = True)
     output reg [15:0] addr,
     input [15:0] rd,
-    output reg [15:0] wd,
-
-    // System
-    output reg trig,
-    input done,
-    input reg [15:0] dat,
-
-    // Global Registers
-    output reg [15:0] val,
-    output reg [15:0] prm,
-    output reg [cnt-1:0][15:0] tmp
+    output reg [15:0] wd
 );
 
+    // Global Registers
+    reg [15:0] val;
+    reg [15:0] prm;
+    reg [cnt-1:0][15:0] tmp;
+
     // System Registers
-    reg exec;
     reg [7:0] inst;
 
     always @(posedge clock or negedge reset)
@@ -163,23 +154,24 @@ module NTI1225_A1#(
                     wd <= prm;
                     req <= 1;
                 end
-                8'h13: begin // inf
-                    case (val)
-                        default: val <= 0; // unk
-                        16'h0000: val <= vendor; // vdr
-                        16'h0001: val <= model; // mdl
-                        16'h0002: val <= std; // std
-                        16'h0003: val <= 1; // fmt (0 = unk; 1 = NTI1225_A1)
-                        16'h0004: val <= 8; // cnt (0 = unk)
-                    endcase
+                8'h13: if ((req && ack) && (rd == prm)) begin // wit
+                    req <= 0;
                     exec <= 0;
+                end else begin
+                    mode <= 0; // Read
+                    dob <= 0;
+                    addr <= val;
+                    req <= 1;
                 end
-                8'h14: if (trig && done) begin // sys
-                    val <= dat;
-                    trig <= 0;
+                8'h14: if ((req && ack) && (rd == prm)) begin // wits
+                    req <= 0;
                     exec <= 0;
-                end else trig <= 1;
-                default: exec <= 0;
+                end else begin
+                    mode <= 0; // Read
+                    dob <= 1;
+                    addr <= val;
+                    req <= 1;
+                end
             endcase
         endcase else if (req && ack) begin
             inst <= rd;
